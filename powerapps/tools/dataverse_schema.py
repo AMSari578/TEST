@@ -167,14 +167,16 @@ class Dataverse:
         r.raise_for_status()
         return r.json()
 
-    def post(self, path: str, body: dict, what: str):
+    def post(self, path: str, body: dict, what: str, in_solution: bool = True):
         if self.dry_run:
             print(f"[dry-run] POST {path}  ({what})")
             if os.environ.get("WBL_VERBOSE"):
                 print(json.dumps(body, ensure_ascii=False, indent=2))
             return None
         for attempt in range(5):
-            r = self.session.post(self.base + path, data=json.dumps(body, ensure_ascii=False).encode("utf-8"))
+            headers = None if in_solution else {"MSCRM.SolutionUniqueName": None}
+            r = self.session.post(self.base + path, data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+                                  headers=headers)
             if r.status_code == 429 or r.status_code >= 500:
                 time.sleep(2 ** attempt)
                 continue
@@ -272,7 +274,7 @@ def ensure_solution(dv: Dataverse, schema: dict) -> None:
         dv.post("publishers", {
             "uniquename": "ntgwbl", "friendlyname": "NTG WBL", "customizationprefix": prefix,
             "customizationoptionvalueprefix": 18420,
-        }, "publisher ntgwbl")
+        }, "publisher ntgwbl", in_solution=False)
         pub_id = dv.get(f"publishers?$select=publisherid&$filter=customizationprefix eq '{prefix}'")["value"][0]["publisherid"]
     elif dv.dry_run:
         print(f"[dry-run] ensure publisher with prefix '{prefix}'")
@@ -281,7 +283,7 @@ def ensure_solution(dv: Dataverse, schema: dict) -> None:
         dv.post("solutions", {
             "uniquename": schema["solutionUniqueName"], "friendlyname": schema["solutionDisplayName"],
             "version": "1.0.0.0", "publisherid@odata.bind": f"/publishers({pub_id})",
-        }, f"solution {schema['solutionUniqueName']}")
+        }, f"solution {schema['solutionUniqueName']}", in_solution=False)
 
 
 def cmd_deploy(schema: dict, args) -> None:
