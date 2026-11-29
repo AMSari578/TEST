@@ -38,8 +38,9 @@ DATA_DIR = ROOT / "data"
 DOC_OUT = ROOT / "docs" / "01-data-model.md"
 
 EN, AR = 1033, 1025
-# Public client id used by Microsoft's Dataverse samples. Override with --client-id.
-SAMPLE_CLIENT_ID = "51f81489-12ee-4a9e-aaae-a2591f45987d"
+# Microsoft's first-party Azure CLI public client: pre-consented in every tenant and allowed to
+# request Dataverse tokens with the device-code flow. Override with --client-id.
+SAMPLE_CLIENT_ID = "04b07795-8ddb-461a-bbee-02f9e1bf7b46"
 
 # Seed order respects lookups (parents first).
 SEED_ORDER = [
@@ -253,8 +254,10 @@ def get_token(env: str, client_id: str) -> str:
     except ImportError:
         sys.exit("Set DATAVERSE_TOKEN or run `pip install msal requests`.")
     app = msal.PublicClientApplication(client_id, authority="https://login.microsoftonline.com/organizations")
-    flow = app.initiate_device_flow(scopes=[env.rstrip("/") + "/user_impersonation"])
-    print(flow["message"])
+    flow = app.initiate_device_flow(scopes=[env.rstrip("/") + "/.default"])
+    if "message" not in flow:
+        sys.exit(f"Could not start sign-in: {flow.get('error_description', flow)}")
+    print(flow["message"], flush=True)
     result = app.acquire_token_by_device_flow(flow)
     if "access_token" not in result:
         sys.exit(f"Sign-in failed: {result.get('error_description')}")
